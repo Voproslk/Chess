@@ -253,8 +253,12 @@
       </div>
 
       <div id="waiting-meta" class="text-xs text-[var(--text-muted)]"></div>
+      <div id="waiting-conn" class="text-xs font-medium text-[var(--accent)]">Ожидание соперника</div>
 
       <div class="pt-2 flex flex-wrap items-center justify-center gap-2">
+        <button id="btn-retry-sync" class="px-4 py-2 rounded-xl text-sm font-medium bg-white border border-[var(--border-soft)] hover:bg-[var(--bg-subtle)] transition">
+          Повторить синхронизацию
+        </button>
         <button id="btn-leave-wait" class="px-4 py-2 rounded-xl text-sm font-medium bg-[var(--bg-subtle)] hover:bg-[#ced9d2] transition">
           Назад в комнаты
         </button>
@@ -300,6 +304,9 @@
             <div id="game-code-info" class="text-xs text-[var(--text-muted)]"></div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-retry-sync-game" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-white border border-[var(--border-soft)] hover:bg-[var(--bg-subtle)]">
+              Повторить синхронизацию
+            </button>
             <button id="btn-rematch" class="hidden px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-[var(--accent)] text-white">
               Реванш
             </button>
@@ -387,24 +394,207 @@
 
       const STORAGE_ROOMS_KEY = 'sage_chess_rooms_v2';
       const STORAGE_HISTORY_KEY = 'sage_chess_history_v2';
+      const ROOM_KEY_PREFIX = 'chess_room_';
+      const SYNC_CHANNEL_PREFIX = 'chess_sync_';
       const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
       let selectedTC = TIME_CONTROLS[3]; // 5+0
       let currentRoomCode = null;
+      let myId = 'player_' + Math.random().toString(36).slice(2, 10);
+      let myRole = null; // 'host' | 'guest'
       let myColor = null;
       let selectedSq = null;
       let legalMovesForSelected = [];
       let pendingPromotion = null;
       let prevBoardSnapshot = null;
       let clockTimer = null;
+      let pollTimer = null;
       let toastTimer = null;
 
-      // Канал синхронизации между вкладками одного браузера
-      let channel = null;
-      try {
-        if ('BroadcastChannel' in window) {
-          channel = new BroadcastChannel('sage_chess_channel_v2');
+      // Канал синхронизации на текущую комнату (chess_sync_<code>)
+      let roomChannel = null;
+      let roomChannelCode = null;
+
+      function roomStorageKey(code) {
+        return ROOM_KEY_PREFIX + String(code);
+      }
+
+      function attachRoomChannel(code) {
+        if (roomChannelCode === code && roomChannel) return;
+        if (roomChannel) {
+          try { roomChannel.close(); } catch (_) {}
+          roomChannel = null;
+          roomChannelCode = null;
         }
+        if (!code) return;
+        try {
+          if ('BroadcastChannel' in window) {
+            roomChannel = new BroadcastChannel(SYNC_CHANNEL_PREFIX + code);
+            roomChannelCode = code;
+            roomChannel.onmessage = (event) => {
+              handleBroadcastMessage(event && event.data ? event.data : null);
+            };
+          }
+        } catch (_) {
+          roomChannel = null;
+          roomChannelCode = null;
+        }
+      }
+
+      function broadcastRoomEvent(code, type, payload = {}) {
+        if (!code) return;
+        attachRoomChannel(code);
+        if (!roomChannel) return;
+        try {
+          roomChannel.postMessage({
+            type,
+            code,
+            senderId: myId,
+            senderRole: myRole,
+            ts: Date.now(),
+            ...payload,
+          });
+        } catch (_) {}
+      }
+
+      function handleBroadcastMessage(msg) {
+        if (!msg || !msg.code || msg.code !== currentRoomCode) return;
+        const room = getRoom(currentRoomCode);
+        if (!room) return;
+
+        if (msg.type === 'JOIN' && myRole === 'host') {
+          const updated = mutateRoom(currentRoomCode, r => {
+            r.guestJoined = true;
+            r.guestId = r.guestId || msg.senderId || 'guest';
+            r.status = r.status === 'finished' ? 'finished' : 'playing';
+            if (!r.statusText || r.statusText === 'Ожидание соперника') {
+              r.statusText = r.chess.turn === 'w' ? 'Ход белых' : 'Ход чёрных';
+            }
+            r.lastTick = r.lastTick || Date.now();
+            r.updatedAt = Date.now();
+            return r;
+          }, { skipBroadcast: true });
+          if (updated) {
+            broadcastRoomEvent(currentRoomCode, 'WELCOME', { room: updated });
+          }
+        }
+
+        syncActiveViewFromRoom(room);
+      }
+
+      function showToast(msg) {
+        const old = document.querySelector('.toast-msg');
+        if (old) old.remove();
+        const el = document.createElement('div');
+        el.className = 'toast-msg';
+        el.textContent = msg;
+        document.body.appendChild(el);
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.remove(), 2600);
+      }
+
+      function normalizeRoomRecord(raw, fallbackCode) {
+        if (!raw || typeof raw !== 'object') return null;
+        const code = String(raw.code || fallbackCode || '');
+        const tc = raw.timeControl || TIME_CONTROLS[3];
+        const chess = raw.chess || {
+          board: raw.board || initialBoard(),
+          turn: raw.turn || 'w',
+          castling: raw.castling || { w: { K: true, Q: true }, b: { K: true, Q: true } },
+          enPassant: raw.enPassant || null,
+          halfmove: raw.halfmove || 0,
+          fullmove: raw.fullmove || 1,
+        };
+        const guestJoined = Boolean(raw.guestJoined || (raw.players && raw.players.b));
+        const status = raw.status || (guestJoined ? 'playing' : 'waiting');
+        const moves = Array.isArray(raw.moves) ? raw.moves : (Array.isArray(raw.history) ? raw.history : []);
+
+        return {
+          code,
+          timeControl: tc,
+          hostId: raw.hostId || (raw.players && raw.players.w) || 'host',
+          hostColor: raw.hostColor || 'w',
+          guestId: raw.guestId || (raw.players && raw.players.b) || null,
+          guestJoined,
+          status,
+          statusText: raw.statusText || (status === 'playing' ? (chess.turn === 'w' ? 'Ход белых' : 'Ход чёрных') : 'Ожидание соперника'),
+          result: raw.result || null,
+          players: {
+            w: raw.hostId || (raw.players && raw.players.w) || 'host',
+            b: guestJoined ? (raw.guestId || (raw.players && raw.players.b) || 'guest') : null,
+          },
+          board: chess.board,
+          turn: chess.turn,
+          castling: chess.castling,
+          enPassant: chess.enPassant,
+          history: moves,
+          moves,
+          chat: Array.isArray(raw.chat) ? raw.chat : [],
+          clocks: raw.clocks || { w: tc.base, b: tc.base },
+          lastTick: raw.lastTick || Date.now(),
+          lastMove: raw.lastMove || null,
+          drawOffer: raw.drawOffer || null,
+          _recorded: Boolean(raw._recorded),
+          updatedAt: raw.updatedAt || Date.now(),
+          chess,
+        };
+      }
+
+      function readRooms() {
+        const rooms = {};
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (!key || !key.startsWith(ROOM_KEY_PREFIX)) continue;
+            const code = key.slice(ROOM_KEY_PREFIX.length);
+            const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+            const norm = normalizeRoomRecord(parsed, code);
+            if (norm) rooms[code] = norm;
+          }
+        } catch (_) {}
+        return rooms;
+      }
+
+      function saveRoom(room, opts = {}) {
+        const norm = normalizeRoomRecord(room, room && room.code);
+        if (!norm || !norm.code) return null;
+        norm.updatedAt = Date.now();
+        try {
+          localStorage.setItem(roomStorageKey(norm.code), JSON.stringify(norm));
+        } catch (_) {}
+        if (!opts.skipBroadcast) {
+          broadcastRoomEvent(norm.code, opts.eventType || 'SYNC', { room: norm });
+        }
+        return norm;
+      }
+
+      function writeRooms(rooms) {
+        Object.values(rooms || {}).forEach(r => saveRoom(r, { skipBroadcast: true }));
+      }
+
+      function getRoom(code) {
+        if (!code) return null;
+        try {
+          const raw = localStorage.getItem(roomStorageKey(code));
+          if (!raw) return null;
+          return normalizeRoomRecord(JSON.parse(raw), code);
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function mutateRoom(code, fn, opts = {}) {
+        const current = getRoom(code);
+        if (!current) return null;
+        const updated = fn(current);
+        if (!updated) return current;
+        updated.board = updated.chess.board;
+        updated.turn = updated.chess.turn;
+        updated.castling = updated.chess.castling;
+        updated.enPassant = updated.chess.enPassant;
+        updated.history = updated.moves;
+        return saveRoom(updated, opts);
+      }
       } catch (_) {
         channel = null;
       }
@@ -776,9 +966,9 @@
       // Переключение экранов (строгий гейт: доска и чат видны только при обоих игроках)
       function setView(viewName) {
         const room = currentRoomCode ? getRoom(currentRoomCode) : null;
-        const bothConnected = Boolean(room && room.players && room.players.w && room.players.b);
+        const showGame = Boolean(room && room.guestJoined && room.status === 'playing');
 
-        if (viewName === 'game' && !bothConnected) {
+        if (viewName === 'game' && !showGame) {
           viewName = room ? 'waiting' : 'lobby';
         }
 
@@ -793,113 +983,42 @@
         if (viewName === 'game') renderBoard(null);
       }
 
-      function toVisualCoords(r, c) {
-        if (myColor === 'b') return { vr: 7 - r, vc: 7 - c };
-        return { vr: r, vc: c };
-      }
+      function syncActiveViewFromRoom(room) {
+        if (!currentRoomCode) return;
+        const latest = room || getRoom(currentRoomCode);
+        if (!latest) return;
 
-      function fromVisualCoords(vr, vc) {
-        if (myColor === 'b') return { r: 7 - vr, c: 7 - vc };
-        return { r: vr, c: vc };
-      }
-
-      function animateGlide(pieceCode, fr, fc, tr, tc) {
-        const layer = document.getElementById('anim-layer');
-        if (!layer) return;
-        const fromV = toVisualCoords(fr, fc);
-        const toV = toVisualCoords(tr, tc);
-        const ghost = document.createElement('div');
-        ghost.className = 'glide-piece';
-        ghost.innerHTML = pieceSVG(pieceCode);
-        ghost.style.transform = `translate3d(${fromV.vc * 100}%, ${fromV.vr * 100}%, 0)`;
-        layer.appendChild(ghost);
-        requestAnimationFrame(() => {
-          ghost.style.transform = `translate3d(${toV.vc * 100}%, ${toV.vr * 100}%, 0)`;
-        });
-        setTimeout(() => ghost.remove(), 250);
-      }
-
-      function renderBoard(moveAnim) {
-        const room = currentRoomCode ? getRoom(currentRoomCode) : null;
-        if (!room || !room.players || !room.players.w || !room.players.b) return;
-
-        const grid = document.getElementById('board-grid');
-        const pieceLayer = document.getElementById('piece-layer');
-        const chess = room.chess;
-        const inCheckTurn = isInCheck(chess.board, chess.turn);
-        const kingPos = inCheckTurn ? findKing(chess.board, chess.turn) : null;
-
-        grid.innerHTML = '';
-        for (let vr = 0; vr < 8; vr++) {
-          for (let vc = 0; vc < 8; vc++) {
-            const { r, c } = fromVisualCoords(vr, vc);
-            const sq = document.createElement('div');
-            sq.className = 'sq ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
-
-            if (room.lastMove && ((room.lastMove.fr === r && room.lastMove.fc === c) || (room.lastMove.tr === r && room.lastMove.tc === c))) {
-              sq.classList.add('last');
-            }
-            if (selectedSq && selectedSq.r === r && selectedSq.c === c) {
-              sq.classList.add('sel');
-            }
-            if (kingPos && kingPos[0] === r && kingPos[1] === c) {
-              sq.classList.add('check');
-            }
-
-            if (vr === 7) {
-              const f = document.createElement('span');
-              f.className = 'coord-file';
-              f.textContent = FILES[c];
-              sq.appendChild(f);
-            }
-            if (vc === 0) {
-              const rk = document.createElement('span');
-              rk.className = 'coord-rank';
-              rk.textContent = String(8 - r);
-              sq.appendChild(rk);
-            }
-
-            const legalTarget = legalMovesForSelected.find(m => m.tr === r && m.tc === c);
-            if (legalTarget) {
-              const marker = document.createElement('div');
-              marker.className = chess.board[r][c] ? 'move-ring' : 'move-dot';
-              sq.appendChild(marker);
-            }
-
-            sq.addEventListener('click', () => onSquareClick(r, c));
-            grid.appendChild(sq);
+        // Рукопожатие хоста: как только guestJoined === true, хост переводит комнату в 'playing'
+        if (myRole === 'host' && latest.guestJoined && latest.status === 'waiting') {
+          const promoted = mutateRoom(currentRoomCode, r => {
+            r.guestJoined = true;
+            r.status = 'playing';
+            r.statusText = r.chess.turn === 'w' ? 'Ход белых' : 'Ход чёрных';
+            r.lastTick = r.lastTick || Date.now();
+            return r;
+          }, { eventType: 'WELCOME' });
+          if (promoted) {
+            renderGamePanels(promoted);
+            return;
           }
         }
 
-        pieceLayer.innerHTML = '';
-        for (let r = 0; r < 8; r++) {
-          for (let c = 0; c < 8; c++) {
-            const p = chess.board[r][c];
-            if (!p) continue;
-            if (moveAnim && moveAnim.tr === r && moveAnim.tc === c) continue;
-            const { vr, vc } = toVisualCoords(r, c);
-            const cell = document.createElement('div');
-            cell.className = 'piece-cell';
-            cell.style.left = `${vc * 12.5}%`;
-            cell.style.top = `${vr * 12.5}%`;
-            cell.innerHTML = pieceSVG(p);
-            pieceLayer.appendChild(cell);
-          }
+        const showGame = Boolean(latest.guestJoined && latest.status === 'playing');
+        const connEl = document.getElementById('waiting-conn');
+        if (connEl) {
+          connEl.textContent = showGame ? 'Подключено' : 'Ожидание соперника';
         }
 
-        if (moveAnim) {
-          animateGlide(moveAnim.piece, moveAnim.fr, moveAnim.fc, moveAnim.tr, moveAnim.tc);
-          setTimeout(() => {
-            const latest = getRoom(currentRoomCode);
-            if (!latest) return;
-            const { vr, vc } = toVisualCoords(moveAnim.tr, moveAnim.tc);
-            const cell = document.createElement('div');
-            cell.className = 'piece-cell';
-            cell.style.left = `${vc * 12.5}%`;
-            cell.style.top = `${vr * 12.5}%`;
-            cell.innerHTML = pieceSVG(latest.chess.board[moveAnim.tr][moveAnim.tc] || moveAnim.piece);
-            pieceLayer.appendChild(cell);
-          }, 235);
+        if (showGame) {
+          const gameHidden = document.getElementById('view-game').classList.contains('hidden');
+          if (gameHidden) {
+            setView('game');
+          }
+          renderGamePanels(latest);
+        } else {
+          document.getElementById('waiting-code').textContent = latest.code;
+          document.getElementById('waiting-meta').textContent = `Контроль: ${latest.timeControl.id} · Вы (${myColor === 'w' ? 'белые' : 'чёрные'})`;
+          setView('waiting');
         }
       }
 
@@ -995,7 +1114,7 @@
           r.statusText = statusText;
           r.result = result;
           return r;
-        });
+        }, { eventType: 'MOVE' });
 
         selectedSq = null;
         legalMovesForSelected = [];
@@ -1014,7 +1133,7 @@
         mutateRoom(room.code, r => {
           r._recorded = true;
           return r;
-        });
+        }, { skipBroadcast: true });
         pushHistory({
           id: `${room.code}-${room.moves.length}-${room.result || 'end'}`,
           code: room.code,
@@ -1027,12 +1146,17 @@
         });
       }
 
-      function renderGamePanels() {
-        const room = currentRoomCode ? getRoom(currentRoomCode) : null;
+      function renderGamePanels(roomOverride) {
+        const room = roomOverride || (currentRoomCode ? getRoom(currentRoomCode) : null);
         if (!room) return;
 
-        const bothConnected = Boolean(room.players && room.players.w && room.players.b);
-        if (!bothConnected) {
+        const showGame = Boolean(room.guestJoined && room.status === 'playing');
+        const connEl = document.getElementById('waiting-conn');
+        if (connEl) {
+          connEl.textContent = showGame ? 'Подключено' : 'Ожидание соперника';
+        }
+
+        if (!showGame) {
           document.getElementById('waiting-code').textContent = room.code;
           document.getElementById('waiting-meta').textContent = `Контроль: ${room.timeControl.id} · Вы (${myColor === 'w' ? 'белые' : 'чёрные'})`;
           setView('waiting');
@@ -1162,20 +1286,26 @@
           } while (rooms[code]);
 
           const now = Date.now();
-          rooms[code] = {
+          const newRoom = {
             code,
             timeControl: selectedTC,
+            hostId: myId,
+            hostColor: 'w',
+            guestId: null,
+            guestJoined: false,
             status: 'waiting',
             statusText: 'Ожидание соперника',
             result: null,
-            players: { w: 'host', b: null },
+            players: { w: myId, b: null },
             clocks: { w: selectedTC.base, b: selectedTC.base },
             lastTick: now,
             lastMove: null,
             moves: [],
+            history: [],
             chat: [],
             drawOffer: null,
             _recorded: false,
+            updatedAt: now,
             chess: {
               board: initialBoard(),
               turn: 'w',
@@ -1185,16 +1315,20 @@
               fullmove: 1,
             },
           };
-          writeRooms(rooms);
+          saveRoom(newRoom, { eventType: 'SYNC' });
 
           currentRoomCode = code;
+          myRole = 'host';
           myColor = 'w';
+          attachRoomChannel(code);
           selectedSq = null;
           legalMovesForSelected = [];
           prevBoardSnapshot = null;
 
           document.getElementById('waiting-code').textContent = code;
           document.getElementById('waiting-meta').textContent = `Контроль: ${selectedTC.id} · Вы (белые)`;
+          const connEl = document.getElementById('waiting-conn');
+          if (connEl) connEl.textContent = 'Ожидание соперника';
           setView('waiting');
         });
 
@@ -1212,49 +1346,55 @@
           }
           errEl.textContent = '';
 
-          mutateRoom(code, r => {
-            if (!r.players.b) {
-              r.players.b = 'guest';
-              r.status = 'playing';
-              r.statusText = 'Ход белых';
-              r.lastTick = Date.now();
-            }
-            return r;
-          });
-
           currentRoomCode = code;
+          myRole = 'guest';
           myColor = 'b';
+          attachRoomChannel(code);
+
+          mutateRoom(code, r => {
+            r.guestId = r.guestId || myId;
+            r.guestJoined = true;
+            r.players.b = r.guestId;
+            r.status = r.status === 'finished' ? 'finished' : 'playing';
+            r.statusText = r.chess.turn === 'w' ? 'Ход белых' : 'Ход чёрных';
+            r.lastTick = r.lastTick || Date.now();
+            return r;
+          }, { eventType: 'JOIN' });
+
+          broadcastRoomEvent(code, 'JOIN');
           selectedSq = null;
           legalMovesForSelected = [];
           prevBoardSnapshot = null;
           setView('game');
           renderGamePanels();
         });
-
-        document.getElementById('btn-copy-code').addEventListener('click', () => {
+        document.getElementById('btn-retry-sync').addEventListener('click', () => {
           if (!currentRoomCode) return;
-          try {
-            const ta = document.createElement('textarea');
-            ta.value = currentRoomCode;
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand('copy');
-            ta.remove();
-            showToast('Код скопирован');
-          } catch (_) {
-            showToast('Код: ' + currentRoomCode);
-          }
+          broadcastRoomEvent(currentRoomCode, myRole === 'guest' ? 'JOIN' : 'SYNC');
+          syncActiveViewFromRoom();
+          showToast('Синхронизация обновлена');
+        });
+
+        document.getElementById('btn-retry-sync-game').addEventListener('click', () => {
+          if (!currentRoomCode) return;
+          broadcastRoomEvent(currentRoomCode, 'SYNC');
+          syncActiveViewFromRoom();
+          showToast('Синхронизация обновлена');
         });
 
         document.getElementById('btn-leave-wait').addEventListener('click', () => {
           currentRoomCode = null;
+          myRole = null;
           myColor = null;
+          attachRoomChannel(null);
           setView('lobby');
         });
 
         document.getElementById('btn-leave-game').addEventListener('click', () => {
           currentRoomCode = null;
+          myRole = null;
           myColor = null;
+          attachRoomChannel(null);
           setView('lobby');
         });
 
@@ -1268,7 +1408,7 @@
             r.result = result;
             r.statusText = `Сдача · Победили ${winner}`;
             return r;
-          });
+          }, { eventType: 'RESIGN' });
           renderGamePanels();
         });
 
@@ -1301,6 +1441,7 @@
           if (!currentRoomCode) return;
           mutateRoom(currentRoomCode, r => {
             const tc = r.timeControl;
+            r.guestJoined = true;
             r.status = 'playing';
             r.statusText = 'Реванш · Ход белых';
             r.result = null;
@@ -1308,6 +1449,7 @@
             r.lastTick = Date.now();
             r.lastMove = null;
             r.moves = [];
+            r.history = [];
             r.drawOffer = null;
             r._recorded = false;
             r.chess = {
@@ -1319,7 +1461,7 @@
               fullmove: 1,
             };
             return r;
-          });
+          }, { eventType: 'REMATCH' });
           prevBoardSnapshot = null;
           renderGamePanels();
         });
@@ -1334,7 +1476,7 @@
             r.chat = r.chat || [];
             r.chat.push({ sender: myColor, text, ts: Date.now() });
             return r;
-          });
+          }, { eventType: 'CHAT' });
           input.value = '';
           renderGamePanels();
         });
@@ -1352,9 +1494,16 @@
           };
         }
         window.addEventListener('storage', e => {
-          if (e.key === STORAGE_ROOMS_KEY && currentRoomCode) renderGamePanels();
+          if (currentRoomCode && e.key === roomStorageKey(currentRoomCode)) {
+            syncActiveViewFromRoom();
+          }
         });
 
+        pollTimer = setInterval(() => {
+          if (currentRoomCode) {
+            syncActiveViewFromRoom();
+          }
+        }, 400);
         clockTimer = setInterval(tickClocks, 250);
         setView('lobby');
       }
