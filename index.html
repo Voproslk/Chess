@@ -162,6 +162,24 @@
       filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.55));
     }
 
+    .code-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #131916;
+      border: 1px dashed rgba(154, 186, 162, 0.55);
+      border-radius: 12px;
+      padding: 9px 12px;
+    }
+    .code-txt {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 3px;
+      color: #d6eadb;
+    }
+
     #toast {
       position: fixed;
       bottom: 20px;
@@ -189,12 +207,12 @@
         <div class="w-9 h-9 rounded-xl btn-sage flex items-center justify-center text-lg font-extrabold">♔</div>
         <div>
           <h1 class="text-lg sm:text-xl font-extrabold tracking-wide text-[#edf4ee] leading-none">Шахматы</h1>
-          <div id="netBadge" class="text-[11px] text-[#9bb3a2] font-semibold mt-0.5">P2P: ожидание</div>
+          <div id="netBadge" class="text-[11px] text-[#9bb3a2] font-semibold mt-0.5">Сеть: WS → PeerJS фолбэк</div>
         </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <button onclick="reconnectPeer()" id="reconnectBtn" class="px-3 py-1.5 rounded-xl bg-[#2a3530] hover:bg-[#34423b] border border-white/10 text-xs font-bold">
+        <button onclick="reconnectNet()" class="px-3 py-1.5 rounded-xl bg-[#2a3530] hover:bg-[#34423b] border border-white/10 text-xs font-bold">
           Переподключиться
         </button>
         <button onclick="openHistoryModal()" class="px-3 py-1.5 rounded-xl bg-[#2a3530] hover:bg-[#34423b] border border-white/10 text-xs font-bold">
@@ -219,14 +237,14 @@
 
       <div class="w-full max-w-xl grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
         <div class="p-4 rounded-xl bg-[#161d19] border border-white/10 space-y-2.5">
-          <div class="text-xs font-bold uppercase tracking-wider text-[#9fb3a2]">Лобби P2P</div>
+          <div class="text-xs font-bold uppercase tracking-wider text-[#9fb3a2]">Лобби</div>
           <div class="grid grid-cols-4 gap-1.5 text-xs font-bold">
             <button onclick="selectTimeControl('3+2')" data-tc="3+2" class="tc-btn py-1.5 rounded-lg bg-[#25302b] border border-white/10">3+2</button>
             <button onclick="selectTimeControl('5+0')" data-tc="5+0" class="tc-btn py-1.5 rounded-lg bg-[#4d7c5b] border border-[#9bc2a6] text-white">5+0</button>
             <button onclick="selectTimeControl('10+0')" data-tc="10+0" class="tc-btn py-1.5 rounded-lg bg-[#25302b] border border-white/10">10+0</button>
             <button onclick="selectTimeControl('unlimited')" data-tc="unlimited" class="tc-btn py-1.5 rounded-lg bg-[#25302b] border border-white/10">∞</button>
           </div>
-          <button onclick="startLobbyMatchmaking()" class="w-full py-2.5 rounded-xl btn-sage text-xs uppercase tracking-wide">
+          <button onclick="startLobbyMatchmaking()" id="mmBtn" class="w-full py-2.5 rounded-xl btn-sage text-xs uppercase tracking-wide">
             Найти в лобби (слоты 1–8)
           </button>
           <div id="matchmakeStatus" class="hidden text-xs text-[#c7dccb] flex items-center justify-between bg-[#111613] px-3 py-2 rounded-lg">
@@ -236,23 +254,22 @@
         </div>
 
         <div class="p-4 rounded-xl bg-[#161d19] border border-white/10 space-y-2.5">
-          <div class="text-xs font-bold uppercase tracking-wider text-[#9fb3a2]">Приватная комната</div>
-          <button onclick="createPrivateRoom()" class="w-full py-2.5 rounded-xl btn-sage text-xs uppercase tracking-wide">
-            Создать комнату
-          </button>
-          <div class="flex gap-1.5">
-            <input id="joinCodeInput" maxlength="6" placeholder="КОД" class="w-full bg-[#111613] border border-white/15 rounded-xl px-3 py-2 text-xs font-mono font-bold uppercase tracking-widest outline-none focus:border-[#7da889]" />
-            <button onclick="joinPrivateRoom()" class="px-4 rounded-xl bg-[#2d3b34] hover:bg-[#384940] border border-white/15 text-xs font-bold">Войти</button>
+          <div class="text-xs font-bold uppercase tracking-wider text-[#9fb3a2]">Комната по коду</div>
+          <div class="code-box">
+            <span class="text-xs font-extrabold text-[#d6eadb]">Играть с другом по коду</span>
+            <button class="px-2.5 py-1 rounded-lg btn-sage text-xs" onclick="toggleCodeBox()">Открыть</button>
           </div>
-        </div>
-      </div>
-
-      <div id="waitingRoomCard" class="hidden w-full max-w-xl p-4 rounded-xl bg-[#151c18] border border-[#6c8e6e]/50 space-y-2 text-xs">
-        <div class="text-[#9fb3a2] uppercase tracking-wider font-semibold">Код комнаты</div>
-        <div id="waitingRoomCode" class="font-mono text-2xl font-extrabold tracking-widest text-[#edf4ee]">——</div>
-        <div class="flex gap-2">
-          <input id="waitingInviteUrl" readonly class="flex-1 bg-[#111613] border border-white/10 rounded-lg px-2.5 py-1.5 text-[11px] text-[#c7dccb]" />
-          <button onclick="copyRoomLink()" class="px-3 py-1.5 rounded-lg btn-sage text-xs">Копия</button>
+          <div id="codeBox" class="space-y-2" style="display:none">
+            <button class="w-full py-2 rounded-xl btn-sage text-xs" onclick="createRoom()">Создать комнату</button>
+            <div class="code-box">
+              <span class="code-txt" id="myRoomCode">------</span>
+              <button class="px-2.5 py-1 rounded-lg bg-[#2a3530] hover:bg-[#34423b] border border-white/10 text-xs font-bold" onclick="copyInvite()">Ссылка</button>
+            </div>
+            <div class="flex gap-1.5">
+              <input id="joinCodeInput" maxlength="8" placeholder="КОД КОМНАТЫ" class="w-full bg-[#111613] border border-white/15 rounded-xl px-3 py-2 text-xs font-mono font-bold uppercase tracking-widest outline-none focus:border-[#7da889]" />
+              <button class="px-4 rounded-xl btn-sage text-xs" onclick="joinRoom()">Войти</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -334,7 +351,7 @@
       <div class="panel rounded-2xl p-4 space-y-2.5">
         <div class="flex items-center justify-between">
           <h3 class="text-xs font-extrabold uppercase tracking-wider text-[#b6cbb9]">Чат партии</h3>
-          <span class="text-[11px] text-[#8aa391]">P2P</span>
+          <span class="text-[11px] text-[#8aa391]">Онлайн</span>
         </div>
         <div id="chatMessages" class="h-44 overflow-y-auto rounded-xl bg-[#141a17] border border-white/10 p-3 space-y-2 text-xs"></div>
         <form onsubmit="handleChatSubmit(event)" class="flex gap-2">
@@ -371,24 +388,190 @@
   </div>
 
   <script>
-    const HISTORY_KEY = 'shakhmaty_p2p_history_v1';
+    const HISTORY_KEY = 'shakhmaty_history_v1';
     const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
-    const PEER_CONFIG = {
-      host: '0.peerjs.com',
-      port: 443,
-      path: '/',
-      secure: true,
-      debug: 0,
-      config: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-          { urls: 'stun:global.stun.twilio.com:3478' }
-        ]
-      }
-    };
+    /* --- БЛОК МУЛЬТИПЛЕЕРА ЧЕРЕЗ КОД (WS -> PeerJS фолбэк) --- */
+    const WS_URL = (location.protocol === 'https:' ? 'wss://' : 'ws://') + (location.hostname || 'localhost') + ':8080';
+    let peer = null, conn = null, roomCode = '', ws = null, mmActive = false, mpMode = 'p2p';
+    let lobbyTimer = null, matchHandshakeDone = false, lastConnectAction = null;
 
+    function genCode() {
+      const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let s = '';
+      for (let i = 0; i < 6; i++) s += c[Math.random() * c.length | 0];
+      return s;
+    }
+
+    function toggleCodeBox() {
+      const e = document.getElementById('codeBox');
+      e.style.display = e.style.display === 'none' ? 'block' : 'none';
+    }
+
+    function checkInviteUrl() {
+      const r = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
+      if (r) {
+        document.getElementById('codeBox').style.display = 'block';
+        document.getElementById('joinCodeInput').value = r;
+        setTimeout(() => joinRoom(), 250);
+      }
+    }
+
+    function sendNet(obj) {
+      if (mpMode === 'ws' && ws?.readyState === 1) ws.send(JSON.stringify(obj));
+      if (mpMode === 'p2p' && conn?.open) conn.send(obj);
+    }
+
+    function tryWs(cb) {
+      try {
+        const s = new WebSocket(WS_URL);
+        const t = setTimeout(() => { try { s.close(); } catch {} cb(false); }, 850);
+        s.onopen = () => {
+          clearTimeout(t);
+          ws = s;
+          document.getElementById('netBadge').textContent = 'Сеть: WebSocket';
+          cb(true);
+        };
+        s.onerror = () => { clearTimeout(t); cb(false); };
+        s.onmessage = e => {
+          const m = JSON.parse(e.data);
+          if (m.type === 'MATCH_FOUND') {
+            matchHandshakeDone = true;
+            startMatchFromHandshake(m.payload?.color === 'black' ? 'b' : 'w', game.timeControl, m.payload?.seed || 1);
+          }
+          if (m.type === 'STATE_SYNC' && m.payload?.from && m.payload?.to) {
+            applyMove({ from: m.payload.from, to: m.payload.to, promo: m.payload.promotion }, false);
+          }
+          if (m.type === 'DRAW_OFFER') document.getElementById('drawOfferBanner').classList.remove('hidden');
+          if (m.type === 'DRAW_ACCEPT') finishGame('draw', 'Ничья по соглашению');
+          if (m.type === 'DRAW_DECLINE') showToast('Соперник отклонил ничью');
+        };
+      } catch {
+        cb(false);
+      }
+    }
+
+    function createRoom() {
+      roomCode = genCode();
+      document.getElementById('myRoomCode').textContent = roomCode;
+      lastConnectAction = () => joinRoom(roomCode);
+      setViewMode('waiting', `Комната ${roomCode}`, 'Отправьте код или ссылку сопернику. Доска откроется после подключения.');
+      tryWs(ok => {
+        if (ok) {
+          mpMode = 'ws';
+          ws.send(JSON.stringify({ type: 'QUEUE_JOIN', matchId: 'room_' + roomCode, ply: 0 }));
+          showToast('WS комната ' + roomCode);
+          return;
+        }
+        setupPeer('bc-room-' + roomCode, true);
+        showToast('Комната ' + roomCode);
+      });
+    }
+
+    function joinRoom(presetCode = null) {
+      const c = String(presetCode ?? document.getElementById('joinCodeInput').value ?? '').trim().toUpperCase();
+      if (c.length < 4) return showToast('Введите код');
+      roomCode = c;
+      lastConnectAction = () => joinRoom(c);
+      setViewMode('waiting', `Вход в ${c}`, 'Подключаемся к комнате...');
+      tryWs(ok => {
+        if (ok) {
+          mpMode = 'ws';
+          ws.send(JSON.stringify({ type: 'QUEUE_JOIN', matchId: 'room_' + c, ply: 0 }));
+          return;
+        }
+        setupPeer('bc-room-' + c, false);
+      });
+    }
+
+    function copyInvite() {
+      if (!roomCode) return;
+      navigator.clipboard?.writeText(location.href.split('?')[0] + '?room=' + roomCode);
+      showToast('Ссылка скопирована');
+    }
+
+    function setupPeer(id, isHost) {
+      mpMode = 'p2p';
+      matchHandshakeDone = false;
+      try { conn?.close(); peer?.destroy(); } catch {}
+      document.getElementById('netBadge').textContent = 'Сеть: PeerJS фолбэк';
+      peer = isHost ? new Peer(id) : new Peer();
+      peer.on('open', () => {
+        if (!isHost) {
+          conn = peer.connect(id, { reliable: true });
+          bindPeer('b');
+        } else {
+          document.getElementById('netBadge').textContent = 'P2P: ждём гостя (' + roomCode + ')';
+        }
+      });
+      peer.on('connection', c => {
+        conn = c;
+        bindPeer('w');
+      });
+      peer.on('error', e => {
+        if (e?.type === 'unavailable-id' && isHost) setupPeer(id, false);
+        else {
+          document.getElementById('netBadge').textContent = 'P2P: ' + (e?.type || 'ошибка');
+          showToast('Комната не найдена');
+        }
+      });
+    }
+
+    function bindPeer(side) {
+      conn.on('open', () => {
+        conn.send({ type: 'hello', tc: game.timeControl });
+        if (side === 'w' && !matchHandshakeDone) {
+          matchHandshakeDone = true;
+          const seed = Math.floor(Math.random() * 1e9);
+          startMatchFromHandshake('w', game.timeControl, seed);
+        }
+      });
+      conn.on('data', m => {
+        if (!m || !m.type) return;
+        if (m.type === 'hello') {
+          if (side === 'b' && !matchHandshakeDone) {
+            matchHandshakeDone = true;
+            const seed = Math.floor(Math.random() * 1e9);
+            startMatchFromHandshake('b', m.tc || game.timeControl, seed);
+          }
+        } else if (m.type === 'move') {
+          applyRemoteMove(m.from, m.to, m.promotion);
+        } else if (m.type === 'chat') {
+          appendChat(getOppSideText(), m.text, false);
+        } else if (m.type === 'resign') {
+          finishGame(game.myColor, `${getOppSideText()} сдался`);
+        } else if (m.type === 'draw_offer') {
+          document.getElementById('drawOfferBanner').classList.remove('hidden');
+        } else if (m.type === 'draw_accept') {
+          finishGame('draw', 'Ничья по соглашению');
+        } else if (m.type === 'draw_decline') {
+          showToast('Соперник отклонил ничью');
+        }
+      });
+      conn.on('close', () => {
+        if (game.active && !game.over) finishGame(game.myColor, 'Соперник отключился');
+        leaveMatchArena();
+      });
+    }
+
+    function reconnectNet() {
+      if (typeof lastConnectAction === 'function') lastConnectAction();
+      else startLobbyMatchmaking();
+    }
+
+    function destroyNet() {
+      clearTimeout(lobbyTimer);
+      lobbyTimer = null;
+      matchHandshakeDone = false;
+      try { conn?.close(); } catch {}
+      try { peer?.destroy(); } catch {}
+      try { ws?.close(); } catch {}
+      conn = null;
+      peer = null;
+      ws = null;
+    }
+
+    /* --- ИСТОРИЯ --- */
     let matchHistory = (() => {
       try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); }
       catch { return []; }
@@ -404,11 +587,7 @@
       el.textContent = msg;
       el.style.display = 'block';
       clearTimeout(el._t);
-      el._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
-    }
-
-    function setNetBadge(text) {
-      document.getElementById('netBadge').textContent = text;
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 2600);
     }
 
     /* --- КЛАССИЧЕСКИЕ СПЛОШНЫЕ ЗАЛИТЫЕ SVG-ФИГУРЫ --- */
@@ -629,8 +808,7 @@
       return st.turn + '|' + st.board.map(r => r.map(x => x || '.').join('')).join('/');
     }
 
-    /* --- СОСТОЯНИЕ ПАРТИИ И ВИДА --- */
-    let viewMode = 'waiting';
+    /* --- СОСТОЯНИЕ ПАРТИИ --- */
     let game = {
       state: createInitialState(),
       myColor: 'w',
@@ -658,26 +836,19 @@
     function getOppSideText() { return game.myColor === 'w' ? 'Чёрные (Соперник)' : 'Белые (Соперник)'; }
 
     function setViewMode(mode, title = 'Поиск соперника', subtitle = 'Доска, управление и чат появятся только после подключения соперника.') {
-      viewMode = mode;
       const waiting = document.getElementById('waitingScreen');
       const arena = document.getElementById('arenaSection');
       const side = document.getElementById('sideSection');
       const grid = document.getElementById('chessGrid');
 
       if (mode === 'playing' || mode === 'replay') {
-        waiting.classList.add('hidden');
         waiting.style.display = 'none';
-        arena.classList.remove('hidden');
         arena.style.display = 'flex';
-        side.classList.remove('hidden');
         side.style.display = 'block';
         renderBoard();
       } else {
-        arena.classList.add('hidden');
         arena.style.display = 'none';
-        side.classList.add('hidden');
         side.style.display = 'none';
-        waiting.classList.remove('hidden');
         waiting.style.display = 'flex';
         grid.innerHTML = '';
         document.getElementById('waitingTitle').textContent = title;
@@ -849,13 +1020,21 @@
       modal.classList.remove('hidden'); modal.classList.add('flex');
     }
 
+    function applyRemoteMove(from, to, promo) {
+      const legal = getLegalMovesForSquare(game.state, from.r, from.c).find(m => m.to.r === to.r && m.to.c === to.c && (!promo || m.promo === promo));
+      if (legal) applyMove(legal, false);
+    }
+
     function applyMove(mv, sendRemote) {
       const prevSt = game.state;
       const movingPiece = prevSt.board[mv.from.r][mv.from.c];
       if (!movingPiece) return;
 
-      if (sendRemote && netConn && netConn.open) {
-        netConn.send({ type: 'move', mv });
+      if (sendRemote) {
+        sendNet({ type: 'move', from: mv.from, to: mv.to, promotion: mv.promo || 'Q' });
+        if (mpMode === 'ws' && ws?.readyState === 1) {
+          ws.send(JSON.stringify({ type: 'MOVE', matchId: 'room_' + roomCode, ply: game.sanList.length, payload: { from: mv.from, to: mv.to, promotion: mv.promo || 'Q' } }));
+        }
       }
 
       game.selected = null;
@@ -925,28 +1104,29 @@
     }
 
     function sendDrawOffer() {
-      if (!game.active || game.over || !netConn?.open) return;
-      netConn.send({ type: 'draw_offer' });
+      if (!game.active || game.over) return;
+      sendNet({ type: 'draw_offer' });
+      sendNet({ type: 'DRAW_OFFER' });
       showToast('Предложение ничьей отправлено');
     }
 
     function respondDraw(accept) {
       document.getElementById('drawOfferBanner').classList.add('hidden');
-      if (!netConn?.open) return;
       if (accept) {
-        netConn.send({ type: 'draw_accept' });
+        sendNet({ type: 'draw_accept' });
+        sendNet({ type: 'DRAW_ACCEPT' });
         finishGame('draw', 'Ничья по соглашению');
       } else {
-        netConn.send({ type: 'draw_decline' });
+        sendNet({ type: 'draw_decline' });
+        sendNet({ type: 'DRAW_DECLINE' });
         showToast('Предложение ничьей отклонено');
       }
     }
 
     function resignMatch() {
       if (!game.active || game.over) return;
-      if (netConn?.open) netConn.send({ type: 'resign' });
-      const winner = game.myColor === 'w' ? 'b' : 'w';
-      finishGame(winner, `${getMySideText()} сдались`);
+      sendNet({ type: 'resign' });
+      finishGame(game.myColor === 'w' ? 'b' : 'w', `${getMySideText()} сдались`);
     }
 
     /* --- SAN & PGN & ПОВТОР --- */
@@ -973,7 +1153,7 @@
       for (let i = 0; i < sanArr.length; i += 2) {
         moves.push(`${Math.floor(i / 2) + 1}. ${sanArr[i]}${sanArr[i + 1] ? ' ' + sanArr[i + 1] : ''}`);
       }
-      return `[Event "Шахматы P2P"]\n[Result "${resText}"]\n\n${moves.join(' ')}`;
+      return `[Event "Шахматы"]\n[Result "${resText}"]\n\n${moves.join(' ')}`;
     }
 
     function copyCurrentPgn() {
@@ -1020,7 +1200,7 @@
       const rec = matchHistory[idx];
       if (!rec?.snapshots?.length) return;
       closeHistoryModal();
-      destroyPeer();
+      destroyNet();
       game.active = false;
       game.replayMode = true;
       game.replayRecord = rec;
@@ -1079,44 +1259,14 @@
       e.preventDefault();
       const inp = document.getElementById('chatInput');
       const text = inp.value.trim();
-      if (!text || !netConn?.open) return;
+      if (!text) return;
       inp.value = '';
       appendChat(getMySideText(), text, true);
-      netConn.send({ type: 'chat', text });
+      sendNet({ type: 'chat', text });
     }
 
-    /* --- PEERJS ПРОТОКОЛ --- */
-    let peerInstance = null;
-    let netConn = null;
-    let lastConnectAction = null;
-    let lobbyTimer = null;
-    let joinRetryTimer = null;
-    let matchHandshakeDone = false;
-
-    function normalizeRoomCode(raw) {
-      return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    }
-
-    function destroyPeer() {
-      clearTimeout(lobbyTimer);
-      clearTimeout(joinRetryTimer);
-      lobbyTimer = null;
-      joinRetryTimer = null;
-      matchHandshakeDone = false;
-      try { netConn?.close(); } catch {}
-      try { peerInstance?.destroy(); } catch {}
-      netConn = null;
-      peerInstance = null;
-    }
-
-    function reconnectPeer() {
-      if (typeof lastConnectAction === 'function') lastConnectAction();
-      else startLobbyMatchmaking();
-    }
-
+    /* --- ЛОББИ (СЛОТЫ 1–8) --- */
     function startMatchFromHandshake(color, tc, seed) {
-      clearTimeout(joinRetryTimer);
-      clearTimeout(lobbyTimer);
       selectTimeControl(tc || '5+0');
       const mins = game.timeControl === '3+2' ? 3 : game.timeControl === '5+0' ? 5 : game.timeControl === '10+0' ? 10 : 0;
       game = {
@@ -1140,7 +1290,6 @@
         replayMode: false
       };
       document.getElementById('chatMessages').innerHTML = '';
-      document.getElementById('waitingRoomCard').classList.add('hidden');
       document.getElementById('matchmakeStatus').classList.add('hidden');
       document.getElementById('gameStatusText').textContent = `Партия началась · ${getMySideText()} · seed ${seed}`;
       renderSanList();
@@ -1148,212 +1297,56 @@
       setViewMode('playing');
     }
 
-    function bindConnection(conn, isHost) {
-      if (matchHandshakeDone && netConn && netConn.open && netConn !== conn) {
-        try { conn.close(); } catch {}
-        return;
-      }
-      netConn = conn;
-
-      conn.on('open', () => {
-        clearTimeout(joinRetryTimer);
-        setNetBadge('P2P: рукопожатие');
-        conn.send({ type: 'hello', role: isHost ? 'host' : 'guest' });
-      });
-
-      conn.on('data', msg => {
-        if (!msg || !msg.type) return;
-        if (msg.type === 'hello') {
-          if (isHost && !matchHandshakeDone) {
-            matchHandshakeDone = true;
-            const hostColor = Math.random() < 0.5 ? 'w' : 'b';
-            const guestColor = hostColor === 'w' ? 'b' : 'w';
-            const seed = Math.floor(Math.random() * 1e9);
-            conn.send({ type: 'start', color: guestColor, tc: game.timeControl, seed });
-            setNetBadge('P2P: в игре');
-            startMatchFromHandshake(hostColor, game.timeControl, seed);
-          }
-        } else if (msg.type === 'start') {
-          matchHandshakeDone = true;
-          setNetBadge('P2P: в игре');
-          startMatchFromHandshake(msg.color, msg.tc, msg.seed);
-        } else if (msg.type === 'move') {
-          applyMove(msg.mv, false);
-        } else if (msg.type === 'chat') {
-          appendChat(getOppSideText(), msg.text, false);
-        } else if (msg.type === 'draw_offer') {
-          document.getElementById('drawOfferBanner').classList.remove('hidden');
-        } else if (msg.type === 'draw_accept') {
-          finishGame('draw', 'Ничья по соглашению');
-        } else if (msg.type === 'draw_decline') {
-          showToast('Соперник отклонил ничью');
-        } else if (msg.type === 'resign') {
-          finishGame(game.myColor, `${getOppSideText()} сдался`);
-        }
-      });
-
-      conn.on('close', () => {
-        if (conn !== netConn) return;
-        matchHandshakeDone = false;
-        setNetBadge('P2P: отключено');
-        if (game.active && !game.over) finishGame(game.myColor, 'Соперник отключился');
-        leaveMatchArena();
-      });
-
-      conn.on('error', () => setNetBadge('P2P: ошибка'));
-    }
-
-    function createPrivateRoom() {
-      destroyPeer();
-      exitReplayMode(true);
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      const code = Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-      const peerId = 'shakh-r-' + code;
-      lastConnectAction = () => joinPrivateRoom(code, 1);
-
-      const url = `${location.href.split('?')[0]}?room=${code}`;
-      document.getElementById('waitingRoomCode').textContent = code;
-      document.getElementById('waitingInviteUrl').value = url;
-      document.getElementById('waitingRoomCard').classList.remove('hidden');
-      setNetBadge('P2P: регистрация ' + code);
-      setViewMode('waiting', `Комната ${code}`, 'Регистрируем комнату на сервере...');
-
-      const hostPeer = new Peer(peerId, PEER_CONFIG);
-      peerInstance = hostPeer;
-
-      hostPeer.on('open', () => {
-        if (peerInstance !== hostPeer) return;
-        setNetBadge('P2P: ждём гостя (' + code + ')');
-        setViewMode('waiting', `Комната ${code}`, 'Отправьте код или ссылку сопернику. Доска откроется после подключения.');
-      });
-
-      hostPeer.on('connection', conn => {
-        if (peerInstance !== hostPeer) return;
-        bindConnection(conn, true);
-      });
-
-      hostPeer.on('error', err => {
-        if (peerInstance !== hostPeer) return;
-        if (err?.type === 'unavailable-id') {
-          showToast('Код занят, создаём новый...');
-          setTimeout(createPrivateRoom, 250);
-          return;
-        }
-        setNetBadge('P2P: ' + (err?.type || 'ошибка'));
-        showToast('Ошибка создания комнаты: ' + (err?.type || 'network'));
-      });
-    }
-
-    function copyRoomLink() {
-      const v = document.getElementById('waitingInviteUrl').value;
-      if (!v) return;
-      navigator.clipboard?.writeText(v);
-      showToast('Ссылка скопирована');
-    }
-
-    function joinPrivateRoom(presetCode = null, attempt = 1) {
-      const raw = presetCode ?? document.getElementById('joinCodeInput').value;
-      const code = normalizeRoomCode(raw);
-      if (code.length < 4) return showToast('Введите код комнаты');
-
-      const targetId = 'shakh-r-' + code;
-      lastConnectAction = () => joinPrivateRoom(code, 1);
-
-      if (attempt === 1) {
-        destroyPeer();
-        exitReplayMode(true);
-        setNetBadge(`P2P: поиск ${code}...`);
-        setViewMode('waiting', `Вход в ${code}`, 'Подключаемся к PeerJS...');
-
-        const guestPeer = new Peer(PEER_CONFIG);
-        peerInstance = guestPeer;
-
-        guestPeer.on('open', () => {
-          if (peerInstance !== guestPeer || matchHandshakeDone) return;
-          tryConnectGuest(guestPeer, targetId, code, 1);
-        });
-
-        guestPeer.on('error', err => {
-          if (peerInstance !== guestPeer || matchHandshakeDone) return;
-          const t = err?.type || 'network';
-          if (t === 'peer-unavailable') {
-            setNetBadge(`P2P: ${code} не в сети`);
-            setViewMode('waiting', `Комната ${code} не найдена`, 'Хост ещё не зарегистрировал код или уже закрыл вкладку. Нажмите «Переподключиться».');
-          } else {
-            setNetBadge('P2P: ' + t);
-            showToast('Ошибка P2P: ' + t);
-          }
-        });
-      } else if (peerInstance && !peerInstance.destroyed && peerInstance.open) {
-        tryConnectGuest(peerInstance, targetId, code, attempt);
-      }
-    }
-
-    function tryConnectGuest(guestPeer, targetId, code, attempt) {
-      if (matchHandshakeDone || peerInstance !== guestPeer) return;
-      setNetBadge(`P2P: вход ${code} (${attempt}/3)...`);
-      const conn = guestPeer.connect(targetId, { reliable: true, serialization: 'json' });
-      bindConnection(conn, false);
-
-      clearTimeout(joinRetryTimer);
-      joinRetryTimer = setTimeout(() => {
-        if (matchHandshakeDone || conn.open || peerInstance !== guestPeer) return;
-        try { conn.close(); } catch {}
-        if (attempt < 3) {
-          tryConnectGuest(guestPeer, targetId, code, attempt + 1);
-        } else {
-          setNetBadge('P2P: не найдено');
-          setViewMode('waiting', `Комната ${code} не найдена`, 'Проверьте код или попросите хоста пересоздать комнату.');
-        }
-      }, 3500);
-    }
-
     function startLobbyMatchmaking() {
-      destroyPeer();
+      if (mmActive) return cancelMatchmaking();
+      destroyNet();
       exitReplayMode(true);
+      mmActive = true;
       lastConnectAction = startLobbyMatchmaking;
-      document.getElementById('waitingRoomCard').classList.add('hidden');
+      document.getElementById('mmBtn').textContent = '⏹ Отмена';
       document.getElementById('matchmakeStatus').classList.remove('hidden');
       document.getElementById('matchmakeText').textContent = 'Проверка слотов 1–8...';
-      setNetBadge('P2P: поиск в лобби');
       setViewMode('waiting', 'Поиск соперника в лобби', 'Ожидание подключения в слотах shakh-lobby-1..8.');
 
       let slot = 1;
       const trySlot = () => {
-        if (matchHandshakeDone) return;
+        if (!mmActive || matchHandshakeDone) return;
         if (slot > 8) {
           document.getElementById('matchmakeText').textContent = 'Все слоты заняты, повтор...';
           lobbyTimer = setTimeout(() => { slot = 1; trySlot(); }, 1800);
           return;
         }
         const slotId = 'shakh-lobby-' + slot;
-        const p = new Peer(slotId, PEER_CONFIG);
-        peerInstance = p;
+        const p = new Peer(slotId);
+        peer = p;
+        mpMode = 'p2p';
 
         p.on('open', () => {
-          if (peerInstance !== p || matchHandshakeDone) return;
-          p.on('connection', conn => {
-            if (!matchHandshakeDone) bindConnection(conn, true);
+          p.on('connection', c => {
+            if (matchHandshakeDone) return;
+            conn = c;
+            bindPeer('w');
           });
           for (let other = 1; other <= 8; other++) {
             if (other === slot) continue;
             const probe = p.connect('shakh-lobby-' + other, { reliable: true });
             probe.on('open', () => {
-              if (!matchHandshakeDone) bindConnection(probe, false);
-              else try { probe.close(); } catch {}
+              if (matchHandshakeDone) return;
+              conn = probe;
+              bindPeer('b');
             });
           }
         });
 
         p.on('error', err => {
-          if (peerInstance !== p || matchHandshakeDone) return;
+          if (matchHandshakeDone) return;
           try { p.destroy(); } catch {}
           if (err?.type === 'unavailable-id') {
-            const guest = new Peer(PEER_CONFIG);
-            peerInstance = guest;
+            const guest = new Peer();
+            peer = guest;
             guest.on('open', () => {
-              if (peerInstance !== guest || matchHandshakeDone) return;
-              bindConnection(guest.connect(slotId, { reliable: true }), false);
+              conn = guest.connect(slotId, { reliable: true });
+              bindPeer('b');
             });
             guest.on('error', () => { slot++; trySlot(); });
           } else {
@@ -1366,35 +1359,30 @@
     }
 
     function cancelMatchmaking() {
-      destroyPeer();
+      mmActive = false;
+      destroyNet();
+      document.getElementById('mmBtn').textContent = 'Найти в лобби (слоты 1–8)';
       document.getElementById('matchmakeStatus').classList.add('hidden');
-      setNetBadge('P2P: ожидание');
-      setViewMode('waiting', 'Поиск отменён', 'Выберите слот в лобби или создайте приватную комнату.');
+      setViewMode('waiting', 'Поиск отменён', 'Выберите слот в лобби или откройте комнату по коду.');
     }
 
     function leaveMatchArena() {
-      destroyPeer();
+      mmActive = false;
+      destroyNet();
       game.active = false;
       game.over = true;
       game.selected = null;
       game.legalHints = [];
       game.lastMove = null;
       game.state = createInitialState();
+      document.getElementById('mmBtn').textContent = 'Найти в лобби (слоты 1–8)';
       document.getElementById('drawOfferBanner').classList.add('hidden');
-      setNetBadge('P2P: ожидание');
-      setViewMode('waiting', 'Партия завершена', 'Запустите поиск в лобби или создайте приватную комнату.');
+      setViewMode('waiting', 'Партия завершена', 'Запустите поиск в лобби или откройте комнату по коду.');
     }
 
     saveHistory();
     setViewMode('waiting');
-
-    const roomQuery = new URLSearchParams(location.search).get('room');
-    if (roomQuery) {
-      document.getElementById('joinCodeInput').value = roomQuery.toUpperCase();
-      setTimeout(() => {
-        if (!peerInstance && !matchHandshakeDone) joinPrivateRoom(roomQuery, 1);
-      }, 300);
-    }
+    checkInviteUrl();
   </script>
 </body>
 </html>
