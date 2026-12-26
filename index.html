@@ -183,7 +183,6 @@
 <body>
   <div id="toast"></div>
 
-  <!-- ШАПКА -->
   <header class="sticky top-0 z-40 bg-[#151b18]/95 backdrop-blur-md border-b border-white/10 px-4 py-2.5">
     <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
@@ -206,7 +205,7 @@
   </header>
 
   <main class="max-w-7xl mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-    <!-- ЭКРАН ОЖИДАНИЯ / ПОИСКА (ВИДЕН ДО ПОДКЛЮЧЕНИЯ СОПЕРНИКА) -->
+    <!-- ЭКРАН ОЖИДАНИЯ / ПОИСКА -->
     <section id="waitingScreen" class="lg:col-span-12 panel rounded-2xl p-6 sm:p-10 flex flex-col items-center justify-center text-center min-h-[480px] space-y-5">
       <div class="w-16 h-16 rounded-2xl bg-[#18201c] border border-[#6c8e6e]/50 flex items-center justify-center text-3xl">
         ♟
@@ -214,7 +213,7 @@
       <div class="space-y-1.5 max-w-lg">
         <h2 id="waitingTitle" class="text-2xl font-extrabold text-[#edf4ee]">Поиск соперника</h2>
         <p id="waitingSubtitle" class="text-sm text-[#9fb3a2]">
-          Доска, управление и чат появятся только после завершения PeerJS-рукопожатия и подключения соперника.
+          Доска, управление и чат появятся только после подключения соперника.
         </p>
       </div>
 
@@ -264,8 +263,8 @@
       </div>
     </section>
 
-    <!-- АРЕНА И ДОСКА (СКРЫТА ДО ПОДКЛЮЧЕНИЯ СОПЕРНИКА ИЛИ РЕЖИМА ПОВТОРА) -->
-    <section id="arenaSection" class="hidden lg:col-span-7 flex flex-col items-center space-y-3">
+    <!-- АРЕНА И ДОСКА -->
+    <section id="arenaSection" class="lg:col-span-7 flex flex-col items-center space-y-3" style="display:none;">
       <div class="w-full max-w-[540px] panel rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2">
         <div class="flex items-center gap-3 min-w-0">
           <div id="topBadge" class="w-9 h-9 rounded-xl bg-[#161d19] border border-white/15 flex items-center justify-center text-xl">♚</div>
@@ -309,8 +308,8 @@
       </div>
     </section>
 
-    <!-- ПРАВАЯ КОЛОНКА (СКРЫТА ДО ПОДКЛЮЧЕНИЯ СОПЕРНИКА) -->
-    <aside id="sideSection" class="hidden lg:col-span-5 space-y-4">
+    <!-- ПРАВАЯ КОЛОНКА -->
+    <aside id="sideSection" class="lg:col-span-5 space-y-4" style="display:none;">
       <div class="panel rounded-2xl p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <div>
@@ -354,7 +353,6 @@
     </aside>
   </main>
 
-  <!-- МОДАЛКА ПРЕВРАЩЕНИЯ ПЕШКИ -->
   <div id="promoModal" class="fixed inset-0 z-[140] hidden items-center justify-center bg-black/75 p-4">
     <div class="panel rounded-2xl p-5 max-w-xs w-full text-center space-y-4">
       <h3 class="text-base font-extrabold text-[#edf4ee]">Превращение пешки</h3>
@@ -362,7 +360,6 @@
     </div>
   </div>
 
-  <!-- МОДАЛКА ИСТОРИИ ПАРТИЙ -->
   <div id="historyModal" class="fixed inset-0 z-[140] hidden items-center justify-center bg-black/80 p-4">
     <div class="panel rounded-2xl p-5 max-w-2xl w-full max-h-[85vh] flex flex-col gap-4">
       <div class="flex items-center justify-between">
@@ -378,6 +375,11 @@
     const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
     const PEER_CONFIG = {
+      host: '0.peerjs.com',
+      port: 443,
+      path: '/',
+      secure: true,
+      debug: 0,
       config: {
         iceServers: [
           { urls: 'stun:stun.l.google.com:19302' },
@@ -402,7 +404,7 @@
       el.textContent = msg;
       el.style.display = 'block';
       clearTimeout(el._t);
-      el._t = setTimeout(() => { el.style.display = 'none'; }, 2600);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
     }
 
     function setNetBadge(text) {
@@ -418,30 +420,12 @@
       const inner = isW ? '#dbe5dd' : '#323f38';
 
       const bodies = {
-        P: `
-          <path d="M13 39h19l-2-4H15l-2 4zm4-5h11l-1.6-10h-7.8L17 34zm5.5-22a5.6 5.6 0 1 0 0 11.2A5.6 5.6 0 0 0 22.5 12z" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>
-        `,
-        R: `
-          <path d="M12 39h21l-2-4H14l-2 4zm3-5h15l-1.5-15h-12L15 34zm-1-16h17v-6h-3.5v3h-3v-3h-4v3h-3v-3H14v6z" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>
-        `,
-        N: `
-          <path d="M12 39h21l-2-4H14l-2 4zm3-5h15c0-6.5-2-10.5-4.2-13.5l4.2-3.2-3.2-5.8-4.8 2.2-3-3.2-2.2 4.2c-4.2 2.2-6 7.2-5 13.3l3 5.8z" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>
-          <circle cx="19.5" cy="16.5" r="1.7" fill="${inner}"/>
-        `,
-        B: `
-          <path d="M12 39h21l-2-4H14l-2 4zm4-5h13l-1-9c3.2-3.2 3.2-8.2-2-12.4L22.5 8l-3.5 4.6c-5.2 4.2-5.2 9.2-2 12.4l-1 9z" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>
-          <circle cx="22.5" cy="7.5" r="2.2" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
-        `,
-        Q: `
-          <path d="M12 39h21l-2-4H14l-2 4zm2.5-5h16L33 17l-6 6-4.5-9.5L18 23l-6-6 2.5 17z" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>
-          <circle cx="12" cy="15.5" r="1.8" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>
-          <circle cx="22.5" cy="11.5" r="2" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>
-          <circle cx="33" cy="15.5" r="1.8" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>
-        `,
-        K: `
-          <path d="M12 39h21l-2-4H14l-2 4zm2-5h17l2-14c-3-3-7-3-10.5 0-3.5-3-7.5-3-10.5 0l2 14z" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>
-          <path d="M21 6h3v3.5h3.5v3H24V16h-3v-3.5h-3.5v-3H21V6z" fill="${fill}" stroke="${stroke}" stroke-width="1.4"/>
-        `
+        P: `<path d="M13 39h19l-2-4H15l-2 4zm4-5h11l-1.6-10h-7.8L17 34zm5.5-22a5.6 5.6 0 1 0 0 11.2A5.6 5.6 0 0 0 22.5 12z" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>`,
+        R: `<path d="M12 39h21l-2-4H14l-2 4zm3-5h15l-1.5-15h-12L15 34zm-1-16h17v-6h-3.5v3h-3v-3h-4v3h-3v-3H14v6z" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>`,
+        N: `<path d="M12 39h21l-2-4H14l-2 4zm3-5h15c0-6.5-2-10.5-4.2-13.5l4.2-3.2-3.2-5.8-4.8 2.2-3-3.2-2.2 4.2c-4.2 2.2-6 7.2-5 13.3l3 5.8z" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><circle cx="19.5" cy="16.5" r="1.7" fill="${inner}"/>`,
+        B: `<path d="M12 39h21l-2-4H14l-2 4zm4-5h13l-1-9c3.2-3.2 3.2-8.2-2-12.4L22.5 8l-3.5 4.6c-5.2 4.2-5.2 9.2-2 12.4l-1 9z" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><circle cx="22.5" cy="7.5" r="2.2" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>`,
+        Q: `<path d="M12 39h21l-2-4H14l-2 4zm2.5-5h16L33 17l-6 6-4.5-9.5L18 23l-6-6 2.5 17z" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="15.5" r="1.8" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/><circle cx="22.5" cy="11.5" r="2" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/><circle cx="33" cy="15.5" r="1.8" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
+        K: `<path d="M12 39h21l-2-4H14l-2 4zm2-5h17l2-14c-3-3-7-3-10.5 0-3.5-3-7.5-3-10.5 0l2 14z" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><path d="M21 6h3v3.5h3.5v3H24V16h-3v-3.5h-3.5v-3H21V6z" fill="${fill}" stroke="${stroke}" stroke-width="1.4"/>`
       };
       return `<svg viewBox="0 0 45 45" class="w-full h-full">${bodies[type] || ''}</svg>`;
     }
@@ -481,7 +465,6 @@
     }
 
     function inBounds(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
-
     function findKing(board, color) {
       for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (board[r][c] === color + 'K') return { r, c };
       return null;
@@ -646,7 +629,8 @@
       return st.turn + '|' + st.board.map(r => r.map(x => x || '.').join('')).join('/');
     }
 
-    /* --- СОСТОЯНИЕ ПАРТИИ --- */
+    /* --- СОСТОЯНИЕ ПАРТИИ И ВИДА --- */
+    let viewMode = 'waiting';
     let game = {
       state: createInitialState(),
       myColor: 'w',
@@ -673,21 +657,28 @@
     function getMySideText() { return game.myColor === 'w' ? 'Белые (Вы)' : 'Чёрные (Вы)'; }
     function getOppSideText() { return game.myColor === 'w' ? 'Чёрные (Соперник)' : 'Белые (Соперник)'; }
 
-    function setArenaVisible(visible, title = 'Поиск соперника', subtitle = 'Доска, управление и чат появятся только после подключения соперника.') {
+    function setViewMode(mode, title = 'Поиск соперника', subtitle = 'Доска, управление и чат появятся только после подключения соперника.') {
+      viewMode = mode;
       const waiting = document.getElementById('waitingScreen');
       const arena = document.getElementById('arenaSection');
       const side = document.getElementById('sideSection');
       const grid = document.getElementById('chessGrid');
 
-      if (visible) {
+      if (mode === 'playing' || mode === 'replay') {
         waiting.classList.add('hidden');
+        waiting.style.display = 'none';
         arena.classList.remove('hidden');
+        arena.style.display = 'flex';
         side.classList.remove('hidden');
+        side.style.display = 'block';
         renderBoard();
       } else {
         arena.classList.add('hidden');
+        arena.style.display = 'none';
         side.classList.add('hidden');
+        side.style.display = 'none';
         waiting.classList.remove('hidden');
+        waiting.style.display = 'flex';
         grid.innerHTML = '';
         document.getElementById('waitingTitle').textContent = title;
         document.getElementById('waitingSubtitle').textContent = subtitle;
@@ -747,7 +738,6 @@
       updateClocks();
     }
 
-    /* --- ЕДИНАЯ FLIP-АНИМАЦИЯ ДЛЯ СВОИХ И ВХОДЯЩИХ ХОДОВ --- */
     function animatePieceFlight(from, to, pieceCode, onDone) {
       const grid = document.getElementById('chessGrid');
       const fromSq = grid.querySelector(`[data-r="${from.r}"][data-c="${from.c}"]`);
@@ -1042,7 +1032,7 @@
       updateSideLabels();
       document.getElementById('replayTitle').textContent = rec.resultText;
       document.getElementById('replayBanner').classList.remove('hidden');
-      setArenaVisible(true);
+      setViewMode('replay');
       applyReplayStep();
     }
 
@@ -1068,7 +1058,7 @@
       if (!silent) {
         game.state = createInitialState();
         game.lastMove = null;
-        setArenaVisible(false);
+        setViewMode('waiting');
       }
     }
 
@@ -1155,7 +1145,7 @@
       document.getElementById('gameStatusText').textContent = `Партия началась · ${getMySideText()} · seed ${seed}`;
       renderSanList();
       updateSideLabels();
-      setArenaVisible(true);
+      setViewMode('playing');
     }
 
     function bindConnection(conn, isHost) {
@@ -1166,6 +1156,7 @@
       netConn = conn;
 
       conn.on('open', () => {
+        clearTimeout(joinRetryTimer);
         setNetBadge('P2P: рукопожатие');
         conn.send({ type: 'hello', role: isHost ? 'host' : 'guest' });
       });
@@ -1217,7 +1208,7 @@
       exitReplayMode(true);
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       const code = Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-      const peerId = 'shakh-room-' + code;
+      const peerId = 'shakh-r-' + code;
       lastConnectAction = () => joinPrivateRoom(code, 1);
 
       const url = `${location.href.split('?')[0]}?room=${code}`;
@@ -1225,7 +1216,7 @@
       document.getElementById('waitingInviteUrl').value = url;
       document.getElementById('waitingRoomCard').classList.remove('hidden');
       setNetBadge('P2P: регистрация ' + code);
-      setArenaVisible(false, `Комната ${code}`, 'Регистрируем комнату на сервере...');
+      setViewMode('waiting', `Комната ${code}`, 'Регистрируем комнату на сервере...');
 
       const hostPeer = new Peer(peerId, PEER_CONFIG);
       peerInstance = hostPeer;
@@ -1233,7 +1224,7 @@
       hostPeer.on('open', () => {
         if (peerInstance !== hostPeer) return;
         setNetBadge('P2P: ждём гостя (' + code + ')');
-        setArenaVisible(false, `Комната ${code}`, 'Отправьте код или ссылку сопернику. Доска откроется после подключения.');
+        setViewMode('waiting', `Комната ${code}`, 'Отправьте код или ссылку сопернику. Доска откроется после подключения.');
       });
 
       hostPeer.on('connection', conn => {
@@ -1248,8 +1239,8 @@
           setTimeout(createPrivateRoom, 250);
           return;
         }
-        setNetBadge('P2P: ошибка');
-        showToast('Ошибка создания комнаты');
+        setNetBadge('P2P: ' + (err?.type || 'ошибка'));
+        showToast('Ошибка создания комнаты: ' + (err?.type || 'network'));
       });
     }
 
@@ -1265,53 +1256,56 @@
       const code = normalizeRoomCode(raw);
       if (code.length < 4) return showToast('Введите код комнаты');
 
+      const targetId = 'shakh-r-' + code;
+      lastConnectAction = () => joinPrivateRoom(code, 1);
+
       if (attempt === 1) {
         destroyPeer();
         exitReplayMode(true);
-        lastConnectAction = () => joinPrivateRoom(code, 1);
-      }
+        setNetBadge(`P2P: поиск ${code}...`);
+        setViewMode('waiting', `Вход в ${code}`, 'Подключаемся к PeerJS...');
 
-      const targetId = 'shakh-room-' + code;
-      setNetBadge(`P2P: поиск ${code} (${attempt}/4)...`);
-      setArenaVisible(false, `Вход в ${code}`, `Подключаемся к комнате (попытка ${attempt} из 4)...`);
+        const guestPeer = new Peer(PEER_CONFIG);
+        peerInstance = guestPeer;
 
-      const guestPeer = new Peer(PEER_CONFIG);
-      peerInstance = guestPeer;
-      let connected = false;
-
-      guestPeer.on('open', () => {
-        if (peerInstance !== guestPeer || matchHandshakeDone) return;
-        const conn = guestPeer.connect(targetId, { reliable: true, serialization: 'json' });
-        bindConnection(conn, false);
-
-        conn.on('open', () => {
-          connected = true;
-          clearTimeout(joinRetryTimer);
+        guestPeer.on('open', () => {
+          if (peerInstance !== guestPeer || matchHandshakeDone) return;
+          tryConnectGuest(guestPeer, targetId, code, 1);
         });
 
-        joinRetryTimer = setTimeout(() => {
-          if (connected || matchHandshakeDone || peerInstance !== guestPeer) return;
-          if (attempt < 4) {
-            try { guestPeer.destroy(); } catch {}
-            joinPrivateRoom(code, attempt + 1);
+        guestPeer.on('error', err => {
+          if (peerInstance !== guestPeer || matchHandshakeDone) return;
+          const t = err?.type || 'network';
+          if (t === 'peer-unavailable') {
+            setNetBadge(`P2P: ${code} не в сети`);
+            setViewMode('waiting', `Комната ${code} не найдена`, 'Хост ещё не зарегистрировал код или уже закрыл вкладку. Нажмите «Переподключиться».');
           } else {
-            setNetBadge('P2P: не найдено');
-            setArenaVisible(false, `Комната ${code} не найдена`, 'Проверьте код или попросите хоста пересоздать комнату.');
+            setNetBadge('P2P: ' + t);
+            showToast('Ошибка P2P: ' + t);
           }
-        }, 3500);
-      });
+        });
+      } else if (peerInstance && !peerInstance.destroyed && peerInstance.open) {
+        tryConnectGuest(peerInstance, targetId, code, attempt);
+      }
+    }
 
-      guestPeer.on('error', err => {
-        if (peerInstance !== guestPeer || matchHandshakeDone) return;
-        clearTimeout(joinRetryTimer);
-        if ((err?.type === 'peer-unavailable' || err?.type === 'network') && attempt < 4) {
-          try { guestPeer.destroy(); } catch {}
-          joinRetryTimer = setTimeout(() => joinPrivateRoom(code, attempt + 1), 1200);
-          return;
+    function tryConnectGuest(guestPeer, targetId, code, attempt) {
+      if (matchHandshakeDone || peerInstance !== guestPeer) return;
+      setNetBadge(`P2P: вход ${code} (${attempt}/3)...`);
+      const conn = guestPeer.connect(targetId, { reliable: true, serialization: 'json' });
+      bindConnection(conn, false);
+
+      clearTimeout(joinRetryTimer);
+      joinRetryTimer = setTimeout(() => {
+        if (matchHandshakeDone || conn.open || peerInstance !== guestPeer) return;
+        try { conn.close(); } catch {}
+        if (attempt < 3) {
+          tryConnectGuest(guestPeer, targetId, code, attempt + 1);
+        } else {
+          setNetBadge('P2P: не найдено');
+          setViewMode('waiting', `Комната ${code} не найдена`, 'Проверьте код или попросите хоста пересоздать комнату.');
         }
-        setNetBadge('P2P: не найдено');
-        showToast('Комната не найдена');
-      });
+      }, 3500);
     }
 
     function startLobbyMatchmaking() {
@@ -1322,7 +1316,7 @@
       document.getElementById('matchmakeStatus').classList.remove('hidden');
       document.getElementById('matchmakeText').textContent = 'Проверка слотов 1–8...';
       setNetBadge('P2P: поиск в лобби');
-      setArenaVisible(false, 'Поиск соперника в лобби', 'Ожидание подключения в слотах shakh-lobby-1..8.');
+      setViewMode('waiting', 'Поиск соперника в лобби', 'Ожидание подключения в слотах shakh-lobby-1..8.');
 
       let slot = 1;
       const trySlot = () => {
@@ -1375,7 +1369,7 @@
       destroyPeer();
       document.getElementById('matchmakeStatus').classList.add('hidden');
       setNetBadge('P2P: ожидание');
-      setArenaVisible(false, 'Поиск отменён', 'Выберите слот в лобби или создайте приватную комнату.');
+      setViewMode('waiting', 'Поиск отменён', 'Выберите слот в лобби или создайте приватную комнату.');
     }
 
     function leaveMatchArena() {
@@ -1388,11 +1382,11 @@
       game.state = createInitialState();
       document.getElementById('drawOfferBanner').classList.add('hidden');
       setNetBadge('P2P: ожидание');
-      setArenaVisible(false, 'Партия завершена', 'Запустите поиск в лобби или создайте приватную комнату.');
+      setViewMode('waiting', 'Партия завершена', 'Запустите поиск в лобби или создайте приватную комнату.');
     }
 
     saveHistory();
-    setArenaVisible(false);
+    setViewMode('waiting');
 
     const roomQuery = new URLSearchParams(location.search).get('room');
     if (roomQuery) {
